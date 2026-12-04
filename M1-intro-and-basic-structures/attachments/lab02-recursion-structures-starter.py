@@ -62,7 +62,9 @@ CALLS = {"fib_naive": 0, "fib_memo": 0}  # счётчики рекурсивны
 def factorial(n: int) -> int:
     """Факториал n >= 0 рекурсивно. Ожидаемая сложность: TODO (обосновать в отчёте)."""
     # TODO: базовое условие + рекурсивный переход
-    raise NotImplementedError
+    if n == 0:
+        return 1
+    return n * factorial(n - 1)
 
 
 def fib_naive(n: int) -> int:
@@ -71,8 +73,12 @@ def fib_naive(n: int) -> int:
     Ожидаемая сложность: TODO (экспоненциальная — показать счётчиком вызовов).
     """
     CALLS["fib_naive"] += 1
+    if n == 0:
+        return 0
+    if n == 1:
+        return 1
+    return fib_naive(n - 1) + fib_naive(n - 2)
     # TODO: F(0)=0, F(1)=1, далее F(n)=F(n-1)+F(n-2)
-    raise NotImplementedError
 
 
 def fib_memo(n: int, memo: dict[int, int] | None = None) -> int:
@@ -80,9 +86,19 @@ def fib_memo(n: int, memo: dict[int, int] | None = None) -> int:
 
     Ожидаемая сложность: TODO (линейная — сравнить счётчики в отчёте).
     """
+    if memo is None:
+        memo = {}
     CALLS["fib_memo"] += 1
+    if n in memo:
+        return memo[n]
+    if n == 0:
+        return 0
+    if n == 1:
+        return 1
+    result = fib_memo(n - 1, memo) + fib_memo(n - 2, memo)
+    memo[n] = result
+    return result
     # TODO: словарь memo передаётся по рекурсии; повторные подзадачи не пересчитываются
-    raise NotImplementedError
 
 
 def hanoi(n: int, src: str = "A", dst: str = "C", aux: str = "B",
@@ -94,9 +110,17 @@ def hanoi(n: int, src: str = "A", dst: str = "C", aux: str = "B",
     что больший диск ни разу не кладётся на меньший, все диски оказываются
     на dst, а число перемещений равно 2**n - 1.
     """
+    if n == 0:
+        return 0
+    count = 0
+    count += hanoi(n - 1, src, aux, dst, moves)
+    if moves is not None:
+        moves.append((src, dst))
+    count += 1
+    count += hanoi(n - 1, aux, dst, src, moves)
+    return count
     # TODO: базовое условие n == 0; иначе перенести n-1 на aux, 1 на dst, n-1 на dst
     # (moves передаётся во все рекурсивные вызовы)
-    raise NotImplementedError
 
 
 # ---------------------------------------------------------------------------
@@ -131,7 +155,13 @@ class DynamicArray:
         """Увеличить ёмкость в 2 раза и скопировать элементы в новый буфер."""
         # TODO: выделить новый буфер размера 2 * capacity, перенести _size элементов,
         # увеличить self.copies на число перенесённых элементов
-        raise NotImplementedError
+        new_capacity = self._capacity * 2
+        new_buffer = [None] * new_capacity
+        for i in range(self._size):
+            new_buffer[i] = self._buffer[i]
+            self.copies += 1
+        self._buffer = new_buffer
+        self._capacity = new_capacity
 
     def append(self, value) -> None:
         """Добавить элемент в конец; при size == capacity сначала вызвать _grow.
@@ -139,7 +169,10 @@ class DynamicArray:
         Амортизированная сложность: TODO (обосновать методом учёта в отчёте).
         """
         # TODO: рост при необходимости, запись в ячейку _buffer[_size], инкремент _size
-        raise NotImplementedError
+        if self._size == self._capacity:
+            self._grow()
+        self._buffer[self._size] = value
+        self._size += 1
 
     def pop(self):
         """Удалить и вернуть последний элемент; для пустого массива — IndexError.
@@ -150,19 +183,29 @@ class DynamicArray:
         сжатие уже при заполнении на ½ даёт Θ(n) на операцию, если чередовать
         append и pop на границе ёмкости.
         """
+        if self._size == 0:
+            raise IndexError("Индекс вне границ массива")
+        self._size -= 1
+        value = self._buffer[self._size]
+        self._buffer[self._size] = None
+        return value
         # TODO: проверка на пустоту, чтение _buffer[_size - 1], очистка ячейки
         # (None — чтобы буфер не удерживал объект), декремент _size
-        raise NotImplementedError
 
     def get(self, index: int):
         """Вернуть элемент по индексу 0 <= index < size; иначе IndexError."""
+        if index < 0 or index >= self._size:
+            raise IndexError("Индекс вне границ массива")
+        return self._buffer[index]
+
         # TODO: проверка границ (включая отрицательные индексы) + чтение из буфера
-        raise NotImplementedError
 
     def set(self, index: int, value) -> None:
         """Записать элемент по индексу 0 <= index < size; иначе IndexError."""
+        if index < 0 or index >= self._size:
+            raise IndexError("Индекс вне границ массива")
+        self._buffer[index] = value
         # TODO: проверка границ + запись в буфер
-        raise NotImplementedError
 
 
 # ---------------------------------------------------------------------------
@@ -180,20 +223,22 @@ class Stack:
         return len(self._data)
 
     def push(self, value) -> None:
-        """Положить элемент на вершину. Амортизированная сложность: TODO."""
+        """Положить элемент на вершину. Амортизированная сложность: O(1) TODO."""
+        self._data.append(value)
         # TODO: делегировать DynamicArray.append
-        raise NotImplementedError
 
     def pop(self):
         """Снять элемент с вершины; для пустого стека — IndexError."""
+        return self._data.pop()
         # TODO: делегировать DynamicArray.pop
-        raise NotImplementedError
 
     def peek(self):
         """Вернуть вершину без удаления; для пустого стека — IndexError."""
+        if len(self._data) == 0:
+            raise IndexError("peek from empty stack")
+        return self._data.get(len(self._data) - 1)
         # TODO: для пустого стека — IndexError с понятным сообщением,
         # иначе DynamicArray.get(len - 1)
-        raise NotImplementedError
 
 
 class _Node:
@@ -223,24 +268,54 @@ class Deque:
         return self._size
 
     def push_front(self, value) -> None:
-        """Добавить элемент в начало. Сложность: TODO."""
+        """Добавить элемент в начало. Сложность: O(1) TODO."""
+        new_node = _Node(value, prev=None, next=self._head)
+        if self._head is not None:
+            self._head.prev = new_node
+        else:
+            self._tail = new_node
+        self._head = new_node
+        self._size += 1
         # TODO: создать узел, перевязать ссылки head (учесть пустой дек)
-        raise NotImplementedError
 
     def push_back(self, value) -> None:
-        """Добавить элемент в конец. Сложность: TODO."""
+        """Добавить элемент в конец. Сложность: O(1) TODO."""
+        new_node = _Node(value, prev=self._tail, next=None)
+        if self._tail is not None:
+            self._tail.next = new_node
+        else:
+            self._head = new_node
+        self._tail = new_node
+        self._size += 1
         # TODO: симметрично push_front для tail
-        raise NotImplementedError
 
     def pop_front(self):
         """Извлечь элемент из начала; для пустого дека — IndexError."""
+        if self._size == 0:
+            raise IndexError("pop_front from empty deque")
+        value = self._head.value
+        self._head = self._head.next
+        if self._head is not None:
+            self._head.prev = None
+        else:
+            self._tail = None
+        self._size -= 1
+        return value
         # TODO: учесть переход к пустому деку (tail тоже обнуляется)
-        raise NotImplementedError
 
     def pop_back(self):
         """Извлечь элемент из конца; для пустого дека — IndexError."""
+        if self._size == 0:
+            raise IndexError("pop_back from empty deque")
+        value = self._tail.value
+        self._tail = self._tail.prev
+        if self._tail is not None:
+            self._tail.next = None
+        else:
+            self._head = None
+        self._size -= 1
+        return value
         # TODO: симметрично pop_front (при опустошении обнуляется и head)
-        raise NotImplementedError
 
 
 # ---------------------------------------------------------------------------
