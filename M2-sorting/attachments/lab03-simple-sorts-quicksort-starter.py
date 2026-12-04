@@ -16,6 +16,10 @@ import statistics
 import sys
 import time
 import traceback
+import csv
+import math
+from math import log
+import matplotlib.pyplot as plt
 
 # ---------------------------------------------------------------------------
 # 1. Простые сортировки со счётчиками (сортируют КОПИЮ входа, вход не меняют)
@@ -30,20 +34,63 @@ def bubble_sort(a: list) -> tuple[list, int, int]:
     Подсказка: досрочный выход, если за проход не было ни одного обмена, —
     именно он даёт лучший случай на упорядоченном входе.
     """
+    arr = list(a)
+    n = len(arr)
+    comparisons = 0
+    swaps = 0
+    for i in range(n - 1):
+        swapped = False
+        for j in range(n - 1 - i):
+            comparisons += 1
+            if arr[j] > arr[j + 1]:
+                arr[j], arr[j + 1] = arr[j + 1], arr[j]
+                swaps += 1
+                swapped = True
+        if not swapped:
+            break
+    return arr, comparisons, swaps
     # TODO: реализовать; считать сравнения и обмены
-    raise NotImplementedError
 
 
 def insertion_sort(a: list) -> tuple[list, int, int]:
     """Сортировка вставками. Ожидаемая сложность: TODO (лучший/худший случаи)."""
+    arr = list(a)
+    n = len(arr)
+    comparisons = 0
+    shifts = 0
+    for i in range(1, n):
+        key = arr[i]
+        j = i - 1
+        while j >= 0:
+            comparisons += 1
+            if arr[j] > key:
+                arr[j + 1] = arr[j]
+                shifts += 1
+                j -= 1
+            else:
+                break
+        arr[j + 1] = key
+    return arr, comparisons, shifts
     # TODO: реализовать; считать сравнения и перемещения (сдвиги)
-    raise NotImplementedError
 
 
 def selection_sort(a: list) -> tuple[list, int, int]:
     """Сортировка выбором. Ожидаемая сложность: TODO (почему не зависит от входа?)."""
+    arr = list(a)
+    n = len(arr)
+    comparisons = 0
+    swaps = 0
+    for i in range(n - 1):
+        min_idx = i
+        for j in range(i + 1, n):
+            comparisons += 1
+            if arr[j] < arr[min_idx]:
+                min_idx = j
+        if min_idx != i:
+            arr[i], arr[min_idx] = arr[min_idx], arr[i]
+            swaps += 1
+    return arr, comparisons, swaps
     # TODO: реализовать; считать сравнения и обмены
-    raise NotImplementedError
 
 
 # ---------------------------------------------------------------------------
@@ -62,7 +109,40 @@ def quick_sort(a: list, rng: random.Random | None = None) -> list:
         rng = random.Random()
     # TODO: реализовать (рекурсивно или циклом со стеком);
     # TODO: опорный элемент — a[rng.randrange(lo, hi)], не первый и не последний.
-    raise NotImplementedError
+    result = list(a)
+    pending = [(0, len(result))]
+    while pending:
+        lo, hi = pending.pop()
+        size = hi - lo
+        if size < 2:
+            continue
+        if size == 2:
+            if result[lo + 1] < result[lo]:
+                result[lo], result[lo + 1] = result[lo + 1], result[lo]
+            continue
+
+        pivot = result[rng.randrange(lo + 1, hi - 1)]
+        less = i = lo
+        greater = hi
+
+        while i < greater:
+            if result[i] < pivot:
+                result[less], result[i] = result[i], result[less]
+                less += 1
+                i += 1
+            elif pivot < result[i]:
+                greater -= 1
+                result[i], result[greater] = result[greater], result[i]
+            else:
+                i += 1
+
+        left = (lo, less)
+        right = (greater, hi)
+        if less - lo < hi - greater:
+            pending.extend((right, left))
+        else:
+            pending.extend((left, right))
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -78,9 +158,21 @@ def stability_demo() -> None:
     по ключу (сравнение только по p[0]!) и напечатать порядок меток при равных
     ключах. Вывод о стабильности каждой сортировки включить в отчёт.
     """
-    # TODO: подготовить пары, прогнать все четыре сортировки, напечатать итог
-    raise NotImplementedError
+    class KeyedPair:
+        def __init__(self, pair: tuple[int, str]):
+            self.pair = pair
 
+        def __lt__(self, other: KeyedPair) -> bool:
+            return self.pair[0] < other.pair[0]
+
+    pairs = [(2, "a"), (2, "b"), (1, "c")]
+    items = [KeyedPair(pair) for pair in pairs]
+    print(f"\nПроверка стабильности на {pairs}")
+    for name, fn in ALGORITHMS.items():
+        result = [item.pair for item in fn(items)]
+        labels = [label for key, label in result if key == 2]
+        print(f"  {name:<15} {result}  метки для ключа 2: {labels}")
+    # TODO: подготовить пары, прогнать все четыре сортировки, напечатать итог
 
 # ---------------------------------------------------------------------------
 # 4. Классы входов (данные по варианту, детерминированно по seed)
@@ -224,6 +316,68 @@ def run_benchmarks(seed: int) -> None:
     # TODO: сопоставить наклоны с O(n^2) и O(n log n), объяснить расхождения
     #       (в т. ч. лучший случай вставок и поведение пузырька на упорядоченном входе);
     # TODO: включить в отчёт таблицы счётчиков сравнений/обменов.
+
+    counted = {
+        "bubble_sort": ("обмены", bubble_sort),
+        "insertion_sort": ("сдвиги", insertion_sort),
+        "selection_sort": ("обмены", selection_sort),
+    }
+    classes = make_inputs(0, seed)
+    fig, axes = plt.subplots(1, len(classes), figsize=(15, 4.5))
+    print("\nНаклоны log-log по замерам для графика:")
+    for ax, cls in zip(axes, classes):
+        print(f"  {cls}:")
+        for name, fn, sizes in plans:
+            times = [bench(fn, make_inputs(n, seed)[cls]) for n in sizes]
+            log_sizes = [log(n) for n in sizes]
+            slope, _ = statistics.linear_regression(
+                log_sizes, [log(elapsed) for elapsed in times]
+            )
+            if name == "quick_sort":
+                expected, _ = statistics.linear_regression(
+                    log_sizes, [log(n * log(n)) for n in sizes]
+                )
+            elif cls == "упорядоченный" and name in ("bubble_sort", "insertion_sort"):
+                expected = 1.0
+            else:
+                expected = 2.0
+            print(f"    {name:<15} замер {slope:.2f}, ориентир {expected:.2f}")
+            ax.loglog(sizes, times, marker="o", label=name)
+
+        ax.set(
+            title=cls,
+            xlabel="Размер входа n",
+            ylabel="Медианное время, с",
+        )
+        ax.grid(True, which="both", alpha=0.25)
+        ax.legend()
+
+    fig.suptitle(f"ЛР 3. Сортировки (seed={seed})")
+    fig.tight_layout()
+    plot_path = f"lab03_timings_seed_{seed}.png"
+    fig.savefig(plot_path, dpi=160)
+    plt.close(fig)
+
+    counts_path = f"lab03_counts_seed_{seed}.csv"
+    print("\nСчётчики операций (для вставок считаются только сдвиги):")
+    print(f"{'Алгоритм':<15} {'n':>6} {'Вход':<13} {'Сравнения':>12} {'Операции':>12}")
+    with open(counts_path, "w", newline="", encoding="utf-8-sig") as file:
+        writer = csv.writer(file)
+        writer.writerow(
+            ["Алгоритм", "n", "Вход", "Сравнения", "Тип операции", "Операции"]
+        )
+        for n in SIZES_QUADRATIC:
+            for cls, data in make_inputs(n, seed).items():
+                for name, (operation, fn) in counted.items():
+                    _, comparisons, operations = fn(data)
+                    writer.writerow([name, n, cls, comparisons, operation, operations])
+                    print(
+                        f"{name:<15} {n:>6} {cls:<13} "
+                        f"{comparisons:>12} {operations:>12}"
+                    )
+    print(f"Таблица сохранена в {counts_path}")
+
+
 
 
 def main() -> None:
